@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 .DS_Store
 
+
+# SSH keys accidentally created here
+eval*
+.vercel

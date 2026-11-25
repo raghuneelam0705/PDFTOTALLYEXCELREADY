@@ -1,0 +1,10 @@
+.venv/
+.pycache/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+eval*
+Procfile
+render.yaml
+runtime.txt

@@ -1,9 +1,11 @@
 from io import BytesIO
+from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 
 from app.services.converter import (
     TALLY_COLUMNS,
@@ -15,7 +17,12 @@ from app.services.converter import (
 from app.services.session_store import SESSION_STORE
 
 app = FastAPI(title="PDF to Excel (Localhost)")
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
+
+
+class ExportRequest(BaseModel):
+    file_name: str = "statement.pdf"
+    rows: list[dict[str, str]]
 
 
 def _ensure_pdf(file: UploadFile) -> None:
@@ -55,7 +62,24 @@ async def analyze_pdf(file: UploadFile = File(...)) -> dict[str, object]:
         "total_rows": len(rows),
         "parser_code": parser.bank_code,
         "file_name": session.file_name,
+        # Returned in full so the client can page and export without server-side
+        # state (serverless hosts like Vercel don't share memory between requests).
+        "rows": rows,
     }
+
+
+@app.post("/export")
+async def export_rows(payload: ExportRequest) -> StreamingResponse:
+    if not payload.rows:
+        raise HTTPException(status_code=400, detail="No rows to export.")
+
+    excel_data: BytesIO = await run_in_threadpool(records_to_excel_bytes, payload.rows)
+    headers = {"Content-Disposition": f'attachment; filename="{_build_output_name(payload.file_name)}"'}
+    return StreamingResponse(
+        excel_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=headers,
+    )
 
 
 @app.get("/preview/{session_id}")

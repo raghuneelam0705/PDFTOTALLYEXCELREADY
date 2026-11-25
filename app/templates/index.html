@@ -289,6 +289,7 @@
     let activeFileName = null;
     let totalRows = 0;
     let currentOffset = 0;
+    let allRows = [];
 
     function setStatus(message, tone) {
       statusEl.textContent = message;
@@ -306,6 +307,7 @@
     function resetSessionState() {
       activeSessionId = null;
       activeFileName = null;
+      allRows = [];
       totalRows = 0;
       currentOffset = 0;
       convertBtn.disabled = true;
@@ -362,9 +364,8 @@
     async function loadPage(offset) {
       if (!activeSessionId) return;
       setStatus(`Loading preview rows ${offset + 1} to ${Math.min(offset + PAGE_SIZE, totalRows)}...`);
-      const data = await callJson(`/preview/${activeSessionId}?offset=${offset}&limit=${PAGE_SIZE}`);
-      currentOffset = data.offset;
-      renderPreviewRows(data.rows || []);
+      currentOffset = offset;
+      renderPreviewRows(allRows.slice(offset, offset + PAGE_SIZE));
       updatePager();
       setStatus(`Preview loaded (${totalRows} rows total).`, "ok");
     }
@@ -386,7 +387,8 @@
 
         activeSessionId = data.session_id;
         activeFileName = data.file_name;
-        totalRows = data.total_rows || 0;
+        allRows = data.rows || [];
+        totalRows = allRows.length;
         currentOffset = 0;
         previewMeta.textContent = `${totalRows} rows`;
 
@@ -412,7 +414,11 @@
       setStatus("Preparing Excel download...");
 
       try {
-        const response = await fetch(`/export/${activeSessionId}`);
+        const response = await fetch("/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_name: activeFileName || "statement.pdf", rows: allRows }),
+        });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(data.detail || "Export failed.");
