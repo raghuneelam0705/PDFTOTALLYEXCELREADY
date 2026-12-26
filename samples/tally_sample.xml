@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='us-ascii'?>
+<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Import</TALLYREQUEST>
+    <TYPE>Data</TYPE>
+    <ID>Vouchers</ID>
+  </HEADER>
+  <BODY>
+    <DESC />
+    <DATA>
+      <TALLYMESSAGE>
+        <VOUCHER REMOTEID="abaa9410-a005-5b4f-b9e0-67f8aa5c745a" VCHTYPE="Receipt" ACTION="Create">
+          <DATE>20250601</DATE>
+          <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>
+          <NARRATION>Sample money received Ref: TEST001</NARRATION>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Test Bank</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-5000.00</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Test Income</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>5000.00</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+      </TALLYMESSAGE>
+      <TALLYMESSAGE>
+        <VOUCHER REMOTEID="75d886ac-3e2a-5f4d-a377-097b9472d8b1" VCHTYPE="Payment" ACTION="Create">
+          <DATE>20250602</DATE>
+          <VOUCHERTYPENAME>Payment</VOUCHERTYPENAME>
+          <NARRATION>Sample rent &amp; rates Ref: TEST002</NARRATION>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Test Expense</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-1200.50</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Test Bank</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>1200.50</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+      </TALLYMESSAGE>
+      <TALLYMESSAGE>
+        <VOUCHER REMOTEID="bb167cab-c8a3-59d2-acc1-1ef50006515f" VCHTYPE="Contra" ACTION="Create">
+          <DATE>20250602</DATE>
+          <VOUCHERTYPENAME>Contra</VOUCHERTYPENAME>
+          <NARRATION>Sample cash withdrawal Ref: TEST003</NARRATION>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Cash</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-2000.00</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Test Bank</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>2000.00</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+      </TALLYMESSAGE>
+    </DATA>
+  </BODY>
+</ENVELOPE>

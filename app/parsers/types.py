@@ -20,6 +20,7 @@ class NormalizedRow:
     debit: Decimal | None
     credit: Decimal | None
     balance: Decimal
+    reference: str = ""
 
     def __post_init__(self) -> None:
         has_debit = self.debit is not None
@@ -34,6 +35,7 @@ class NormalizedRow:
             "Debit": _amount_to_string(self.debit),
             "Credit": _amount_to_string(self.credit),
             "Balance": _amount_to_string(self.balance),
+            "Reference": self.reference,
         }
 
 

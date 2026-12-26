@@ -3,480 +3,568 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bank PDF to Tally Excel</title>
+  <title>Bank Statement Converter</title>
   <style>
     :root {
-      --bg: #f4f7fb;
-      --card: #ffffff;
-      --line: #d5deea;
-      --text: #1a2433;
-      --muted: #5d6a7e;
-      --primary: #0b6bcb;
-      --danger: #bb2d3b;
+      --bg: #f4f7fb; --card: #fff; --line: #d5deea; --text: #1a2433;
+      --muted: #5d6a7e; --primary: #0b6bcb; --danger: #bb2d3b; --warn: #fff4d6;
     }
-
     * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(circle at 0% 0%, #e5f0ff 0%, transparent 34%),
-        radial-gradient(circle at 100% 100%, #dcecf9 0%, transparent 30%),
-        var(--bg);
-      min-height: 100vh;
-      padding: 24px;
-    }
-
-    .container {
-      max-width: 1280px;
-      margin: 0 auto;
-      display: grid;
-      grid-template-columns: 360px minmax(0, 1fr);
-      gap: 18px;
-      align-items: start;
-    }
-
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      box-shadow: 0 10px 28px rgba(18, 35, 64, 0.06);
-    }
-
-    .left {
-      padding: 20px;
-      position: sticky;
-      top: 16px;
-    }
-
-    .brand {
-      font-size: 21px;
-      font-weight: 700;
-      margin: 0 0 8px;
-    }
-
-    .sub {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.45;
-    }
-
-    .field-label {
-      display: block;
-      margin-bottom: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #334056;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .file-wrap {
-      border: 1px dashed #adc0da;
-      border-radius: 10px;
-      padding: 16px;
-      background: #f9fbff;
-    }
-
-    input[type="file"] {
-      width: 100%;
-      font-size: 14px;
-    }
-
-    .actions {
-      display: flex;
-      gap: 10px;
-      margin-top: 16px;
-    }
-
-    button {
-      border: 0;
-      border-radius: 10px;
-      padding: 11px 14px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      flex: 1;
-    }
-
-    #preview-btn {
-      background: #e8f2ff;
-      color: #0a4f96;
-    }
-
-    #convert-btn {
-      background: var(--primary);
-      color: #ffffff;
-    }
-
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    .status {
-      margin-top: 14px;
-      font-size: 13px;
-      color: var(--muted);
-      min-height: 20px;
-    }
-
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font: 14px/1.45 "Segoe UI", Tahoma, Verdana, sans-serif; }
+    main { max-width: 1320px; margin: 0 auto; display: grid; gap: 16px; }
+    h1 { font-size: 22px; margin: 0; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .muted { color: var(--muted); }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+    .hidden { display: none; }
+    .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    label.field { display: grid; gap: 6px; font-weight: 600; }
+    input, select, textarea { font: inherit; padding: 7px 8px; border: 1px solid #adc0da; border-radius: 8px; background: #fff; }
+    input[type="checkbox"] { width: 17px; height: 17px; }
+    button { border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer;
+      background: #e8f2ff; color: #0a4f96; }
+    button.primary { background: var(--primary); color: #fff; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { margin-top: 10px; min-height: 20px; color: var(--muted); white-space: pre-line; }
     .status.error { color: var(--danger); }
     .status.ok { color: #1d7a44; }
-
-    .right {
-      padding: 0;
-      overflow: hidden;
-    }
-
-    .preview-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      border-bottom: 1px solid var(--line);
-      padding: 16px 18px;
-      background: #fbfdff;
-    }
-
-    .preview-title {
-      margin: 0;
-      font-size: 17px;
-      font-weight: 700;
-    }
-
-    .preview-meta {
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
-    .table-wrap {
-      max-height: calc(100vh - 190px);
-      overflow: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 760px;
-    }
-
-    th, td {
-      border-bottom: 1px solid #edf2f8;
-      padding: 10px 12px;
-      text-align: left;
-      font-size: 13px;
-      vertical-align: top;
-    }
-
-    th {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      background: #f4f9ff;
-      border-bottom: 1px solid var(--line);
-      color: #243246;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-
-    td.num { text-align: right; font-variant-numeric: tabular-nums; }
-
-    .empty {
-      padding: 30px 18px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .pager {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      border-top: 1px solid var(--line);
-      padding: 12px 16px;
-      background: #fbfdff;
-    }
-
-    .pager button {
-      flex: 0 0 auto;
-      min-width: 92px;
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: #e8f2ff;
-      color: #0a4f96;
-    }
-
-    .page-info {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    @media (max-width: 980px) {
-      body { padding: 14px; }
-      .container { grid-template-columns: 1fr; }
-      .left { position: static; }
-      .table-wrap { max-height: 55vh; }
-    }
+    .table-wrap { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; }
+    table { width: 100%; border-collapse: collapse; min-width: 920px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #edf2f8; padding: 6px; text-align: left; vertical-align: top; }
+    th { position: sticky; top: 0; z-index: 1; background: #f4f9ff; }
+    td input, td select, td textarea { width: 100%; font-size: 13px; padding: 5px 6px; }
+    td input.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td textarea { min-width: 130px; resize: vertical; }
+    tr.skipped { opacity: .5; }
+    tr.mismatch, tr.has-error { background: var(--warn); }
+    .edited { border-color: #b7791f; background: #fffaf0; }
+    .summary { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+    ol { padding-left: 20px; margin: 8px 0 0; }
+    @media (max-width: 700px) { body { padding: 12px; } }
+    details { margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+    summary { cursor: pointer; font-weight: 600; }
+    .choice { display: block; margin: 10px 0; }
+    tr.needs .note { color: #8a5a00; font-weight: 600; }
+    table:not(.advanced) .adv { display: none; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <aside class="panel left">
-      <h1 class="brand">Bank PDF to Tally Excel</h1>
-      <p class="sub">Supports large statements. Preview loads in pages for smooth performance, then export full Excel.</p>
+<main>
+  <header>
+    <h1>Bank Statement Converter</h1>
+    <div class="muted">Turn a bank statement into TallyPrime XML or Excel.</div>
+  </header>
 
-      <label class="field-label" for="pdf-file">Statement PDF</label>
-      <div class="file-wrap">
-        <input id="pdf-file" type="file" name="file" accept="application/pdf" />
+  <section class="panel">
+    <h2>1. Upload statement</h2>
+    <div class="row">
+      <label class="field">Bank
+        <select id="bank">
+          <option value="sbi">State Bank of India</option>
+          <option value="hdfc">HDFC Bank</option>
+        </select>
+      </label>
+      <label class="field">Statement PDF
+        <input id="pdf-file" type="file" accept="application/pdf" />
+      </label>
+      <label class="field">PDF password (only if protected)
+        <input id="pdf-password" type="password" autocomplete="off" />
+      </label>
+      <button id="convert-btn" class="primary" type="button">Convert</button>
+    </div>
+    <div id="status" class="status">Choose your bank and a PDF to start.</div>
+  </section>
+
+  <section id="review" class="panel hidden">
+    <h2>2. Check transactions</h2>
+    <div id="summary" class="summary"></div>
+    <label class="choice"><input id="only-attention" type="checkbox" /> Show only transactions that need attention</label>
+
+    <div class="table-wrap">
+      <table id="table">
+        <thead>
+          <tr>
+            <th class="adv">Pick</th><th class="adv">In XML</th><th style="width:105px">Date</th><th>Description</th>
+            <th class="adv">Reference</th><th style="width:115px">Money out</th><th style="width:115px">Money in</th>
+            <th style="width:100px">Balance</th><th style="width:110px">Type</th><th style="width:160px">Ledger</th>
+            <th style="width:120px">Note</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row">
+      <button id="prev-page" type="button">Previous</button>
+      <span id="page-info" class="muted"></span>
+      <button id="next-page" type="button">Next</button>
+    </div>
+
+    <details id="advanced">
+      <summary>Advanced options</summary>
+      <div class="row" style="margin-top:12px">
+        <label class="field">For picked rows: type
+          <select id="bulk-type"></select>
+        </label>
+        <label class="field">Ledger
+          <input id="bulk-ledger" list="ledger-options" />
+        </label>
+        <button id="bulk-apply" type="button">Apply to picked rows</button>
+        <button id="pick-all" type="button">Pick all shown</button>
       </div>
-
-      <div class="actions">
-        <button id="preview-btn" type="button">Preview</button>
-        <button id="convert-btn" type="button" disabled>Convert</button>
+      <div id="bulk-status" class="status"></div>
+      <div class="row">
+        <label class="field">Your Tally ledger names, one per line (optional, catches spelling mistakes)
+          <textarea id="ledger-list" rows="4" cols="40"></textarea>
+        </label>
+        <label class="field">Holding ledger for unsorted transactions
+          <input id="suspense-name" value="Suspense" />
+        </label>
+        <button id="forget-btn" type="button">Forget saved choices</button>
       </div>
+    </details>
+  </section>
 
-      <div id="status" class="status">Choose a PDF to start.</div>
-    </aside>
+  <section id="export" class="panel hidden">
+    <h2>3. Download</h2>
+    <label class="field" style="max-width:360px">Name of this bank account in Tally
+      <input id="bank-ledger" list="ledger-options" placeholder="exactly as Tally shows it" />
+    </label>
+    <datalist id="ledger-options"></datalist>
+    <label id="suspense-box" class="choice hidden"><input id="use-suspense" type="checkbox" />
+      <span id="suspense-text"></span></label>
+    <label id="mismatch-box" class="choice hidden"><input id="accept-mismatch" type="checkbox" />
+      The balances do not add up. I have checked the highlighted rows and want to export anyway.</label>
+    <label class="choice"><input id="confirm" type="checkbox" /> I have checked the types and ledgers.</label>
+    <label class="choice"><input id="remember" type="checkbox" />
+      Remember my ledger choices in this browser, for next time.</label>
+    <div class="row">
+      <button id="xml-btn" class="primary" type="button">Download Tally XML</button>
+      <button id="excel-btn" type="button">Download Excel</button>
+    </div>
+    <div id="export-status" class="status"></div>
+    <strong>Importing into TallyPrime</strong>
+    <ol>
+      <li>Take a backup. Try a test company first.</li>
+      <li>Create any ledger named above that Tally does not have yet.</li>
+      <li>Press Alt+O (Import), choose Transactions, and select the XML file.</li>
+      <li>Check the vouchers and bank balance. Do not import the same file twice.</li>
+    </ol>
+  </section>
+</main>
 
-    <section class="panel right">
-      <div class="preview-head">
-        <h2 class="preview-title">Preview</h2>
-        <div id="preview-meta" class="preview-meta">0 rows</div>
-      </div>
-      <div class="table-wrap">
-        <table id="preview-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Particulars</th>
-              <th>Debit</th>
-              <th>Credit</th>
-              <th>Balance</th>
-            </tr>
-          </thead>
-          <tbody id="preview-body"></tbody>
-        </table>
-        <div id="empty-state" class="empty">No data yet. Click Preview after selecting a PDF.</div>
-      </div>
-      <div class="pager">
-        <button id="prev-page" type="button" disabled>Prev</button>
-        <div id="page-info" class="page-info">Page 0 of 0</div>
-        <button id="next-page" type="button" disabled>Next</button>
-      </div>
-    </section>
-  </div>
+<script>
+  const PAGE_SIZE = 100;
+  const STORE_KEY = "statement-converter-v1";
+  const $ = (id) => document.getElementById(id);
+  let rows = [];
+  let fileName = "statement.pdf";
+  let openingBalance = "";
+  let offset = 0;
+  let shown = [];
 
-  <script>
-    const PAGE_SIZE = 200;
+  function setStatus(id, message, tone) {
+    $(id).textContent = message;
+    $(id).className = "status" + (tone ? " " + tone : "");
+  }
 
-    const fileInput = document.getElementById("pdf-file");
-    const previewBtn = document.getElementById("preview-btn");
-    const convertBtn = document.getElementById("convert-btn");
-    const prevPageBtn = document.getElementById("prev-page");
-    const nextPageBtn = document.getElementById("next-page");
-    const pageInfoEl = document.getElementById("page-info");
-    const statusEl = document.getElementById("status");
-    const previewBody = document.getElementById("preview-body");
-    const emptyState = document.getElementById("empty-state");
-    const previewMeta = document.getElementById("preview-meta");
+  // Money is handled as whole paise (BigInt) so totals are exact.
+  function paise(text) {
+    const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(text).replace(/,/g, "").trim());
+    if (!match) return null;
+    const value = BigInt(match[2]) * 100n + BigInt((match[3] || "").padEnd(2, "0") || "0");
+    return match[1] ? -value : value;
+  }
+  function money(value) {
+    const sign = value < 0n ? "-" : "";
+    const digits = (value < 0n ? -value : value).toString().padStart(3, "0");
+    return sign + digits.slice(0, -2) + "." + digits.slice(-2);
+  }
 
-    let activeSessionId = null;
-    let activeFileName = null;
-    let totalRows = 0;
-    let currentOffset = 0;
-    let allRows = [];
-
-    function setStatus(message, tone) {
-      statusEl.textContent = message;
-      statusEl.className = "status" + (tone ? " " + tone : "");
-    }
-
-    function selectedFile() {
-      if (!fileInput.files || fileInput.files.length === 0) {
-        setStatus("Please select a PDF file first.", "error");
-        return null;
-      }
-      return fileInput.files[0];
-    }
-
-    function resetSessionState() {
-      activeSessionId = null;
-      activeFileName = null;
-      allRows = [];
-      totalRows = 0;
-      currentOffset = 0;
-      convertBtn.disabled = true;
-      prevPageBtn.disabled = true;
-      nextPageBtn.disabled = true;
-      pageInfoEl.textContent = "Page 0 of 0";
-      previewMeta.textContent = "0 rows";
-    }
-
-    function clearPreview(message) {
-      previewBody.innerHTML = "";
-      emptyState.textContent = message || "No data yet. Click Preview after selecting a PDF.";
-      emptyState.style.display = "block";
-    }
-
-    function renderPreviewRows(rows) {
-      previewBody.innerHTML = "";
-      if (!rows || rows.length === 0) {
-        clearPreview("No rows were parsed from this PDF.");
-        return;
-      }
-
-      emptyState.style.display = "none";
-      for (const row of rows) {
-        const tr = document.createElement("tr");
-        const cells = [row.Date || "", row.Particulars || "", row.Debit || "", row.Credit || "", row.Balance || ""];
-        cells.forEach((value, idx) => {
-          const td = document.createElement("td");
-          td.textContent = value;
-          if (idx >= 2) td.className = "num";
-          tr.appendChild(td);
-        });
-        previewBody.appendChild(tr);
+  // Saved choices stay in this browser only.
+  function loadSaved() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+  }
+  function saveChoices() {
+    if (!$("remember").checked) return;
+    const saved = loadSaved();
+    const rules = saved.rules || {};
+    for (const row of rows) {
+      if (row.source === "you" && row.key && row.ledger.trim()) {
+        rules[row.key] = { ledger: row.ledger.trim(), type: row.voucher_type };
       }
     }
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      rules, bank: $("bank-ledger").value, ledgers: $("ledger-list").value, suspense: $("suspense-name").value,
+    }));
+  }
 
-    function updatePager() {
-      const pageNo = totalRows === 0 ? 0 : Math.floor(currentOffset / PAGE_SIZE) + 1;
-      const totalPages = totalRows === 0 ? 0 : Math.ceil(totalRows / PAGE_SIZE);
-      pageInfoEl.textContent = `Page ${pageNo} of ${totalPages}`;
-      prevPageBtn.disabled = !activeSessionId || currentOffset === 0;
-      nextPageBtn.disabled = !activeSessionId || (currentOffset + PAGE_SIZE >= totalRows);
-    }
+  function typesFor(row) {
+    if (row.Debit && !row.Credit) return ["Payment", "Contra"];
+    if (row.Credit && !row.Debit) return ["Receipt", "Contra"];
+    return [];
+  }
 
-    async function callJson(url, options) {
-      const response = await fetch(url, options);
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data.detail || "Request failed.");
+  function mismatched() {
+    const bad = new Set();
+    let previous = paise(openingBalance);
+    rows.forEach((row, index) => {
+      const balance = paise(row.Balance);
+      if (previous !== null && balance !== null) {
+        if (previous + (paise(row.Credit) || 0n) - (paise(row.Debit) || 0n) !== balance) bad.add(index);
       }
-      return data;
+      previous = balance;
+    });
+    return bad;
+  }
+
+  const needsLedger = (row) => row.include && (!row.ledger.trim() || !row.voucher_type);
+
+  function noteFor(row, bad) {
+    if (bad) return "Check balance";
+    if (!row.include) return "Left out";
+    if (needsLedger(row)) return "Needs ledger";
+    return { rule: `Automatic: ${row.reason}`, saved: "Saved choice", similar: "Same party", you: "Your choice" }[row.source] || "";
+  }
+
+  function changed() {
+    $("confirm").checked = false;
+    $("accept-mismatch").checked = false;
+    setStatus("export-status", "");
+  }
+
+  function renderSummary() {
+    let debit = 0n, credit = 0n;
+    for (const row of rows) {
+      debit += paise(row.Debit) || 0n;
+      credit += paise(row.Credit) || 0n;
     }
+    const bad = mismatched().size;
+    const open = rows.filter(needsLedger).length;
+    const items = [
+      `${rows.length} transactions`, `Money out ${money(debit)}`, `Money in ${money(credit)}`,
+      `Opening balance ${openingBalance || "-"}`, `Closing balance ${rows.length ? rows[rows.length - 1].Balance : "-"}`,
+      open ? `Ledger needed: ${open}` : "All have a ledger",
+      bad ? `${bad} to check against the balance` : "Balances match",
+    ];
+    $("summary").replaceChildren(...items.map((text) => Object.assign(document.createElement("span"), { textContent: text })));
+    $("mismatch-box").classList.toggle("hidden", bad === 0);
+    $("suspense-box").classList.toggle("hidden", open === 0);
+    $("suspense-text").textContent =
+      `Put the ${open} transactions without a ledger under "${$("suspense-name").value.trim()}", to sort out later in Tally.`;
+  }
 
-    async function loadPage(offset) {
-      if (!activeSessionId) return;
-      setStatus(`Loading preview rows ${offset + 1} to ${Math.min(offset + PAGE_SIZE, totalRows)}...`);
-      currentOffset = offset;
-      renderPreviewRows(allRows.slice(offset, offset + PAGE_SIZE));
-      updatePager();
-      setStatus(`Preview loaded (${totalRows} rows total).`, "ok");
+  // Updates notes and highlights in place, so typing never loses focus.
+  function refresh() {
+    const bad = mismatched();
+    for (const tr of $("rows").children) {
+      const index = Number(tr.dataset.index);
+      const row = rows[index];
+      tr.classList.toggle("mismatch", bad.has(index));
+      tr.classList.toggle("needs", needsLedger(row));
+      tr.classList.toggle("skipped", !row.include);
+      tr.querySelector(".note").textContent = noteFor(row, bad.has(index));
+      const ledger = tr.querySelector(".ledger");
+      if (ledger !== document.activeElement) ledger.value = row.ledger;
+      tr.querySelector("select").value = row.voucher_type;
     }
+    renderSummary();
+  }
 
-    async function analyzeAndLoadFirstPage() {
-      const file = selectedFile();
-      if (!file) return;
+  // One choice covers every row for the same party that the user has not set.
+  function applyToSimilar(source) {
+    if (!source.key) return;
+    for (const row of rows) {
+      if (row === source || row.key !== source.key || !["", "similar"].includes(row.source)) continue;
+      if (!typesFor(row).includes(source.voucher_type)) continue;
+      row.ledger = source.ledger;
+      row.voucher_type = source.voucher_type;
+      row.source = source.ledger.trim() ? "similar" : "";
+    }
+  }
 
-      previewBtn.disabled = true;
-      convertBtn.disabled = true;
-      prevPageBtn.disabled = true;
-      nextPageBtn.disabled = true;
-      setStatus("Analyzing statement. This may take a while for 100+ pages...");
+  function chosenByUser(row) {
+    row.source = row.ledger.trim() ? "you" : "";
+    applyToSimilar(row);
+    changed();
+    refresh();
+  }
 
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-        const data = await callJson("/analyze", { method: "POST", body: formData });
+  function fillTypes(select, types, value) {
+    select.replaceChildren(new Option("Choose...", ""), ...types.map((type) => new Option(type, type)));
+    select.value = types.includes(value) ? value : "";
+  }
 
-        activeSessionId = data.session_id;
-        activeFileName = data.file_name;
-        allRows = data.rows || [];
-        totalRows = allRows.length;
-        currentOffset = 0;
-        previewMeta.textContent = `${totalRows} rows`;
-
-        convertBtn.disabled = totalRows === 0;
-        await loadPage(0);
-      } catch (error) {
-        resetSessionState();
-        clearPreview("Unable to preview this PDF.");
-        setStatus(error.message || "Preview failed.", "error");
-      } finally {
-        previewBtn.disabled = false;
+  function textInput(row, key, label, className, tag = "input") {
+    const input = document.createElement(tag);
+    input.value = row[key];
+    input.className = className || "";
+    input.setAttribute("aria-label", label);
+    if (tag === "textarea") input.rows = 2;
+    if (key in row.original) input.classList.toggle("edited", row[key] !== row.original[key]);
+    input.addEventListener("input", () => {
+      row[key] = input.value;
+      if (key in row.original) input.classList.toggle("edited", row[key] !== row.original[key]);
+      changed();
+      if (key === "Debit" || key === "Credit") {
+        const select = input.closest("tr").querySelector("select");
+        fillTypes(select, typesFor(row), row.voucher_type);
+        if (!select.value) select.value = typesFor(row)[0] || "";
+        row.voucher_type = select.value;
       }
+      refresh();
+    });
+    return input;
+  }
+
+  function checkbox(checked, label, onChange) {
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked });
+    box.setAttribute("aria-label", label);
+    box.addEventListener("change", () => onChange(box.checked));
+    return box;
+  }
+
+  function buildRow(index) {
+    const row = rows[index];
+    const tr = document.createElement("tr");
+    tr.dataset.index = index;
+
+    const type = document.createElement("select");
+    type.setAttribute("aria-label", `Type, row ${index + 1}`);
+    fillTypes(type, typesFor(row), row.voucher_type);
+    type.addEventListener("change", () => { row.voucher_type = type.value; chosenByUser(row); });
+
+    const ledger = textInput(row, "ledger", `Ledger, row ${index + 1}`, "ledger");
+    ledger.setAttribute("list", "ledger-options");
+    ledger.addEventListener("change", () => chosenByUser(row));
+
+    const note = Object.assign(document.createElement("span"), { className: "note" });
+    const cells = [
+      [checkbox(row.picked, `Pick row ${index + 1}`, (value) => { row.picked = value; setStatus("bulk-status", ""); }), "adv"],
+      [checkbox(row.include, `Include row ${index + 1} in XML`, (value) => { row.include = value; changed(); refresh(); }), "adv"],
+      [textInput(row, "Date", `Date, row ${index + 1}`)],
+      [textInput(row, "Particulars", `Description, row ${index + 1}`, "", "textarea")],
+      [document.createTextNode(row.Reference || ""), "adv"],
+      [textInput(row, "Debit", `Money out, row ${index + 1}`, "num")],
+      [textInput(row, "Credit", `Money in, row ${index + 1}`, "num")],
+      [document.createTextNode(row.Balance)],
+      [type],
+      [ledger],
+      [note],
+    ];
+    for (const [content, className] of cells) {
+      const td = document.createElement("td");
+      if (className) td.className = className;
+      td.appendChild(content);
+      tr.appendChild(td);
     }
+    return tr;
+  }
 
-    async function exportFromSession() {
-      if (!activeSessionId) {
-        setStatus("Run Preview first to analyze and cache this file.", "error");
-        return;
-      }
+  function renderRows() {
+    const bad = mismatched();
+    shown = rows.map((_, index) => index)
+      .filter((index) => !$("only-attention").checked || needsLedger(rows[index]) || bad.has(index));
+    if (offset >= shown.length) offset = 0;
+    $("rows").replaceChildren(...shown.slice(offset, offset + PAGE_SIZE).map(buildRow));
+    $("page-info").textContent = `Page ${offset / PAGE_SIZE + 1} of ${Math.max(1, Math.ceil(shown.length / PAGE_SIZE))}`;
+    $("prev-page").disabled = offset === 0;
+    $("next-page").disabled = offset + PAGE_SIZE >= shown.length;
+    refresh();
+  }
 
-      convertBtn.disabled = true;
-      previewBtn.disabled = true;
-      setStatus("Preparing Excel download...");
+  function ledgerNames() {
+    return $("ledger-list").value.split("\n").map((name) => name.trim()).filter(Boolean);
+  }
+  function showLedgerOptions() {
+    const used = Object.values(loadSaved().rules || {}).map((rule) => rule.ledger);
+    const names = [...new Set([...ledgerNames(), ...used])];
+    $("ledger-options").replaceChildren(...names.map((name) => new Option(name)));
+  }
 
-      try {
-        const response = await fetch("/export", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ file_name: activeFileName || "statement.pdf", rows: allRows }),
-        });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.detail || "Export failed.");
+  function reset(message) {
+    rows = [];
+    $("review").classList.add("hidden");
+    $("export").classList.add("hidden");
+    $("use-suspense").checked = false;
+    changed();
+    setStatus("status", message);
+  }
+
+  async function errorMessage(response) {
+    const data = await response.json().catch(() => ({}));
+    const detail = data.detail;
+    if (typeof detail === "string") return detail;
+    if (detail && detail.errors) {
+      const shownErrors = detail.errors.slice(0, 8).map((error) => error.message);
+      if (detail.errors.length > 8) shownErrors.push(`...and ${detail.errors.length - 8} more.`);
+      return shownErrors.join("\n");
+    }
+    return "Request failed. Please try again.";
+  }
+
+  function save(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function analyze() {
+    const file = $("pdf-file").files[0];
+    if (!file) return setStatus("status", "Please select a PDF file first.", "error");
+    reset("Uploading and reading the statement...");
+    $("convert-btn").disabled = true;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("password", $("pdf-password").value);
+      form.append("bank", $("bank").value);
+      const response = await fetch("/analyze", { method: "POST", body: form });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      const data = await response.json();
+
+      fileName = data.file_name;
+      const rules = loadSaved().rules || {};
+      rows = data.rows.map((row, index) => {
+        const suggestion = data.suggestions[index];
+        const item = {
+          ...row, include: true, picked: false, key: suggestion.key, reason: suggestion.reason,
+          voucher_type: suggestion.voucher_type, ledger: suggestion.ledger, source: suggestion.ledger ? "rule" : "",
+          original: { Date: row.Date, Particulars: row.Particulars, Debit: row.Debit, Credit: row.Credit },
+        };
+        const saved = item.key && rules[item.key];
+        if (saved && typesFor(item).includes(saved.type)) {
+          Object.assign(item, { ledger: saved.ledger, voucher_type: saved.type, source: "saved" });
         }
-
-        const blob = await response.blob();
-        const disposition = response.headers.get("content-disposition") || "";
-        const match = disposition.match(/filename=\"?([^\";]+)\"?/i);
-        const fileName = match ? match[1] : (activeFileName ? activeFileName.replace(/\.pdf$/i, ".xlsx") : "statement.xlsx");
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-
-        setStatus("Excel downloaded successfully.", "ok");
-      } catch (error) {
-        setStatus(error.message || "Export failed.", "error");
-      } finally {
-        previewBtn.disabled = false;
-        convertBtn.disabled = !activeSessionId;
-      }
+        return item;
+      });
+      // Prefer the printed brought-forward balance, so a first-row difference is highlighted.
+      const first = rows[0];
+      openingBalance = data.opening_balance || (first
+        ? money(paise(first.Balance) - (paise(first.Credit) || 0n) + (paise(first.Debit) || 0n)) : "");
+      offset = 0;
+      $("review").classList.remove("hidden");
+      $("export").classList.remove("hidden");
+      setStatus("bulk-status", "");
+      renderRows();
+      const filled = rows.filter((row) => !needsLedger(row)).length;
+      setStatus("status", `Read ${rows.length} transactions. ${filled} filled automatically, ` +
+        `${rows.length - filled} still to choose a ledger for.`, "ok");
+    } catch (error) {
+      setStatus("status", error.message, "error");
+    } finally {
+      $("convert-btn").disabled = false;
     }
+  }
 
-    previewBtn.addEventListener("click", analyzeAndLoadFirstPage);
-    convertBtn.addEventListener("click", exportFromSession);
+  async function download(url, body, fallbackName, button, doneMessage) {
+    button.disabled = true;
+    setStatus("export-status", "Preparing the file...");
+    try {
+      const response = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      const match = (response.headers.get("content-disposition") || "").match(/filename="?([^";]+)"?/i);
+      const count = response.headers.get("x-voucher-count");
+      save(await response.blob(), match ? match[1] : fallbackName);
+      setStatus("export-status", doneMessage(count), "ok");
+    } catch (error) {
+      const hint = /choose a ledger/.test(error.message) && !$("use-suspense").checked
+        ? "\nAdd the ledgers, or tick the box above to put them under the holding ledger." : "";
+      setStatus("export-status", error.message + hint, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
 
-    prevPageBtn.addEventListener("click", async () => {
-      if (currentOffset === 0) return;
-      try {
-        await loadPage(Math.max(0, currentOffset - PAGE_SIZE));
-      } catch (error) {
-        setStatus(error.message || "Failed to load previous page.", "error");
-      }
-    });
+  // Only Payments and Receipts may go to the holding ledger, and only when the user ticks the box.
+  function ledgerToSend(row) {
+    if (row.ledger.trim()) return row.ledger;
+    const holding = $("use-suspense").checked && ["Payment", "Receipt"].includes(row.voucher_type);
+    return holding ? $("suspense-name").value : "";
+  }
 
-    nextPageBtn.addEventListener("click", async () => {
-      if (currentOffset + PAGE_SIZE >= totalRows) return;
-      try {
-        await loadPage(currentOffset + PAGE_SIZE);
-      } catch (error) {
-        setStatus(error.message || "Failed to load next page.", "error");
-      }
-    });
+  $("convert-btn").addEventListener("click", analyze);
+  $("pdf-file").addEventListener("change", () => {
+    $("pdf-password").value = "";
+    reset("File selected. Click Convert.");
+  });
+  $("bank").addEventListener("change", () => reset("Click Convert to read the statement."));
 
-    fileInput.addEventListener("change", () => {
-      resetSessionState();
-      clearPreview();
-      if (fileInput.files && fileInput.files.length > 0) {
-        setStatus("File selected. Click Preview to analyze and load first 200 rows.");
-      } else {
-        setStatus("Choose a PDF to start.");
-      }
-    });
-  </script>
+  $("xml-btn").addEventListener("click", () => {
+    saveChoices();
+    download("/tally/xml", {
+      file_name: fileName,
+      bank_ledger: $("bank-ledger").value,
+      ledger_names: ledgerNames(),
+      opening_balance: openingBalance,
+      confirmed: $("confirm").checked,
+      accept_balance_mismatch: $("accept-mismatch").checked,
+      rows: rows.map((row) => ({
+        date: row.Date, narration: row.Particulars, reference: row.Reference || "",
+        debit: row.Debit, credit: row.Credit, balance: row.Balance,
+        voucher_type: row.voucher_type, ledger: ledgerToSend(row), include: row.include,
+      })),
+    }, "statement-tally.xml", $("xml-btn"), (count) => `Tally XML downloaded with ${count} vouchers.`);
+  });
+
+  $("excel-btn").addEventListener("click", () => download("/export", {
+    file_name: fileName,
+    rows: rows.map(({ Date, Particulars, Debit, Credit, Balance }) => ({ Date, Particulars, Debit, Credit, Balance })),
+  }, "statement.xlsx", $("excel-btn"), () => "Excel downloaded."));
+
+  $("only-attention").addEventListener("change", () => { offset = 0; renderRows(); });
+  $("advanced").addEventListener("toggle", () => $("table").classList.toggle("advanced", $("advanced").open));
+  $("ledger-list").addEventListener("input", () => { showLedgerOptions(); changed(); });
+  $("suspense-name").addEventListener("input", () => { changed(); renderSummary(); });
+  $("bank-ledger").addEventListener("input", changed);
+  $("use-suspense").addEventListener("change", changed);
+  $("forget-btn").addEventListener("click", () => {
+    localStorage.removeItem(STORE_KEY);
+    $("remember").checked = false;
+    showLedgerOptions();
+    setStatus("bulk-status", "Saved choices removed from this browser.", "ok");
+  });
+
+  fillTypes($("bulk-type"), ["Payment", "Receipt", "Contra"], "");
+  $("pick-all").addEventListener("click", () => {
+    for (const index of shown) rows[index].picked = true;
+    setStatus("bulk-status", "");
+    renderRows();
+  });
+  $("bulk-apply").addEventListener("click", () => {
+    const type = $("bulk-type").value;
+    const ledger = $("bulk-ledger").value.trim();
+    const picked = rows.filter((row) => row.picked);
+    if (!picked.length || (!type && !ledger)) {
+      return setStatus("bulk-status", "Pick some rows and choose a type or ledger first.", "error");
+    }
+    let skipped = 0;
+    for (const row of picked) {
+      if (type && !typesFor(row).includes(type)) { skipped++; continue; }
+      if (type) row.voucher_type = type;
+      if (ledger) { row.ledger = ledger; row.source = "you"; }
+      row.picked = false;
+    }
+    changed();
+    renderRows();
+    setStatus("bulk-status", `Applied to ${picked.length - skipped} rows.` +
+      (skipped ? ` ${skipped} left unchanged because ${type} does not fit them.` : ""), "ok");
+  });
+
+  $("prev-page").addEventListener("click", () => { offset = Math.max(0, offset - PAGE_SIZE); renderRows(); });
+  $("next-page").addEventListener("click", () => { offset += PAGE_SIZE; renderRows(); });
+
+  const saved = loadSaved();
+  $("bank-ledger").value = saved.bank || "";
+  $("ledger-list").value = saved.ledgers || "";
+  if (saved.suspense) $("suspense-name").value = saved.suspense;
+  $("remember").checked = Boolean(saved.rules);
+  showLedgerOptions();
+</script>
 </body>
 </html>

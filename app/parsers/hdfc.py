@@ -55,6 +55,7 @@ class _TextTxn:
 class HdfcPdfParser(BankPdfParser):
     bank_code = "hdfc"
     bank_name = "HDFC Bank"
+    ifsc_prefix = "HDFC"
 
     def can_parse(self, raw_rows: Sequence[RawRowLike]) -> bool:
         joined = " ".join(_compact_text(row).lower() for row in raw_rows[:80])

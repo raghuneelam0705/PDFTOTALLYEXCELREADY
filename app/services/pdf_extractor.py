@@ -4,15 +4,38 @@ from io import BytesIO
 import re
 
 import pdfplumber
+from pdfminer.pdfdocument import PDFPasswordIncorrect
 
 from app.parsers.types import RawExtractedRow
 
 
-def extract_raw_rows_from_pdf(pdf_bytes: bytes) -> list[RawExtractedRow]:
+UNREADABLE_PDF_MESSAGE = (
+    "Could not read this PDF. It may be damaged. Download the statement again and retry."
+)
+PASSWORD_MESSAGE = "This PDF is password-protected. Enter the correct PDF password and try again."
+
+
+def extract_raw_rows_from_pdf(
+    pdf_bytes: bytes, page_texts: list[str] | None = None, password: str = ""
+) -> list[RawExtractedRow]:
+    try:
+        return _read_pdf(pdf_bytes, page_texts, password)
+    except Exception as exc:  # pdfplumber/pdfminer raise many unrelated types
+        # pdfplumber wraps pdfminer's error, so look at the wrapped one too.
+        causes = (exc, *exc.args)
+        if any(isinstance(cause, PDFPasswordIncorrect) for cause in causes):
+            raise ValueError(PASSWORD_MESSAGE) from None
+        raise ValueError(UNREADABLE_PDF_MESSAGE) from exc
+
+
+def _read_pdf(pdf_bytes: bytes, page_texts: list[str] | None, password: str) -> list[RawExtractedRow]:
     rows: list[RawExtractedRow] = []
 
-    with pdfplumber.open(BytesIO(pdf_bytes)) as pdf:
+    with pdfplumber.open(BytesIO(pdf_bytes), password=password) as pdf:
         for page_index, page in enumerate(pdf.pages, start=1):
+            if page_texts is not None:
+                page_texts.append(page.extract_text() or "")
+
             page_rows = _extract_table_rows(page_index, page)
             if _should_fallback_to_text(page_rows):
                 page_rows = []

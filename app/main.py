@@ -1,9 +1,10 @@
+import re
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
@@ -14,7 +15,9 @@ from app.services.converter import (
     pdf_to_tally_records,
     records_to_excel_bytes,
 )
+from app.services.mapping import suggest_mapping
 from app.services.session_store import SESSION_STORE
+from app.services.tally import TallyRequest, TallyValidationError, build_vouchers, vouchers_to_xml
 
 app = FastAPI(title="PDF to Excel (Localhost)")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
@@ -40,14 +43,16 @@ async def index(request: Request) -> HTMLResponse:
 
 
 @app.post("/analyze")
-async def analyze_pdf(file: UploadFile = File(...)) -> dict[str, object]:
+async def analyze_pdf(
+    file: UploadFile = File(...), password: str = Form(""), bank: str = Form("")
+) -> dict[str, object]:
     _ensure_pdf(file)
     pdf_bytes = await file.read()
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     try:
-        rows, parser = await run_in_threadpool(parse_pdf_records, pdf_bytes)
+        rows, parser = await run_in_threadpool(parse_pdf_records, pdf_bytes, password, bank)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -62,9 +67,11 @@ async def analyze_pdf(file: UploadFile = File(...)) -> dict[str, object]:
         "total_rows": len(rows),
         "parser_code": parser.bank_code,
         "file_name": session.file_name,
+        "opening_balance": "" if parser.opening_balance is None else f"{parser.opening_balance:f}",
         # Returned in full so the client can page and export without server-side
         # state (serverless hosts like Vercel don't share memory between requests).
         "rows": rows,
+        "suggestions": [suggest_mapping(row["Particulars"], bool(row["Debit"])) for row in rows],
     }
 
 
@@ -79,6 +86,25 @@ async def export_rows(payload: ExportRequest) -> StreamingResponse:
         excel_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers=headers,
+    )
+
+
+@app.post("/tally/xml")
+def export_tally_xml(payload: TallyRequest) -> Response:
+    try:
+        vouchers = build_vouchers(payload)
+    except TallyValidationError as exc:
+        raise HTTPException(status_code=422, detail={"errors": exc.errors}) from exc
+
+    stem = (payload.file_name or "statement").rsplit(".", 1)[0]
+    safe_stem = re.sub(r"[^A-Za-z0-9 _.-]+", "_", stem).strip() or "statement"
+    return Response(
+        vouchers_to_xml(vouchers),
+        media_type="application/xml",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_stem}-tally.xml"',
+            "X-Voucher-Count": str(len(vouchers)),
+        },
     )
 
 
@@ -122,14 +148,14 @@ async def export_session(session_id: str) -> StreamingResponse:
 
 
 @app.post("/convert")
-async def convert_pdf(file: UploadFile = File(...)) -> StreamingResponse:
+async def convert_pdf(file: UploadFile = File(...), password: str = Form("")) -> StreamingResponse:
     _ensure_pdf(file)
     pdf_bytes = await file.read()
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     try:
-        excel_data: BytesIO = await run_in_threadpool(pdf_to_excel_bytes, pdf_bytes)
+        excel_data: BytesIO = await run_in_threadpool(pdf_to_excel_bytes, pdf_bytes, password)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -142,14 +168,14 @@ async def convert_pdf(file: UploadFile = File(...)) -> StreamingResponse:
 
 
 @app.post("/preview")
-async def preview_pdf(file: UploadFile = File(...)) -> dict[str, object]:
+async def preview_pdf(file: UploadFile = File(...), password: str = Form("")) -> dict[str, object]:
     _ensure_pdf(file)
     pdf_bytes = await file.read()
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     try:
-        rows = await run_in_threadpool(pdf_to_tally_records, pdf_bytes)
+        rows = await run_in_threadpool(pdf_to_tally_records, pdf_bytes, password)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

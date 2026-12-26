@@ -6,17 +6,28 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Sequence
 
-from app.parsers.base import BankPdfParser
+from app.parsers.base import BankPdfParser, StatementCheckError
 from app.parsers.types import NormalizedRow, RawRowLike
 
 DATE_PATTERN = re.compile(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$")
 NUMBER_PATTERN = re.compile(r"^-?[0-9][0-9,]*(?:\.\d+)?(?:\s*(?:CR|DR))?$", re.IGNORECASE)
+LEADING_DATE_PATTERN = re.compile(r"^\d{1,2}(?:[/.-]\d{1,2}[/.-]|[\s-]+[A-Za-z]{3,9}[\s-]+)\d{2,4}\b")
+MONEY_PATTERN = re.compile(r"\d\.\d{2}(?!\d)")
+FOOTER_PATTERN = re.compile(r"^(?:\*-*END OF STATEMENT-*\*|Page no\.?\s*\d+)$", re.IGNORECASE)
+# The two value lines of SBI's "Statement Summary" block, as pdfplumber reads them.
+SUMMARY_PATTERN = re.compile(
+    r"Statement Summary.*?"
+    r"^(?P<debits>[\d,]+\.\d{2}) (?P<credits>[\d,]+\.\d{2}) [\d,]+\.\d{2}(?:CR|DR)?\s*\n"
+    r"[\d,]+\.\d{2}(?:CR|DR)? (?P<debit_count>\d+) (?P<credit_count>\d+)\s*$",
+    re.DOTALL | re.MULTILINE,
+)
 
 
 @dataclass
 class _ColumnMap:
     date_idx: int = 0
     particulars_idx: int = 2
+    reference_idx: int = -1
     withdrawal_idx: int = 3
     deposit_idx: int = 4
     balance_idx: int = 5
@@ -29,11 +40,13 @@ class _PendingTxn:
     debit: Decimal | None
     credit: Decimal | None
     balance: Decimal
+    reference: str = ""
 
 
 class SbiPdfParser(BankPdfParser):
     bank_code = "sbi"
     bank_name = "State Bank of India"
+    ifsc_prefix = "SBIN"
 
     def can_parse(self, raw_rows: Sequence[RawRowLike]) -> bool:
         joined = " ".join(_compact_text(row).lower() for row in raw_rows[:60])
@@ -58,6 +71,8 @@ class SbiPdfParser(BankPdfParser):
         columns = _ColumnMap()
         parsed: list[NormalizedRow] = []
         pending: _PendingTxn | None = None
+        opening: Decimal | None = None
+        closing: Decimal | None = None
 
         for row in raw_rows:
             cells = _cells(row)
@@ -69,12 +84,32 @@ class SbiPdfParser(BankPdfParser):
                 columns = header_map
                 continue
 
+            labels = {cell.upper() for cell in cells}
+            if "BROUGHT FORWARD" in labels:
+                if opening is None and not parsed and not pending:
+                    opening = _parse_amount_required(_cell(cells, columns.balance_idx))
+                continue
+            if "CLOSING BALANCE" in labels:
+                closing = _parse_amount_required(_cell(cells, columns.balance_idx))
+                if pending:
+                    parsed.append(_to_normalized_row(pending))
+                    pending = None
+                continue
+            if any(FOOTER_PATTERN.match(cell) for cell in cells):
+                continue
+
             if _is_transaction_start(cells, columns):
                 if pending:
                     parsed.append(_to_normalized_row(pending))
 
                 pending = _create_pending_transaction(cells, columns)
                 continue
+
+            if _looks_like_unread_transaction(cells, columns):
+                page = row.get("page", "?")  # type: ignore[attr-defined]
+                raise StatementCheckError(
+                    f"A line on page {page} looks like a transaction but could not be read."
+                )
 
             if pending:
                 continuation = _extract_continuation_text(cells, columns)
@@ -84,7 +119,47 @@ class SbiPdfParser(BankPdfParser):
         if pending:
             parsed.append(_to_normalized_row(pending))
 
+        self.opening_balance = opening
+        _check_closing(parsed, closing)
         return parsed
+
+    def verify_against_text(self, rows: Sequence[NormalizedRow], text: str) -> None:
+        summary = SUMMARY_PATTERN.search(text)
+        if summary is None:
+            return
+
+        for label, attr, count_key, total_key in (
+            ("debit", "debit", "debit_count", "debits"),
+            ("credit", "credit", "credit_count", "credits"),
+        ):
+            amounts = [value for row in rows if (value := getattr(row, attr)) is not None]
+            expected_count = int(summary.group(count_key))
+            expected_total = _parse_amount_required(summary.group(total_key))
+            if len(amounts) != expected_count or sum(amounts, Decimal("0")) != expected_total:
+                raise StatementCheckError(
+                    f"The statement summary shows {expected_count} {label}s totalling {expected_total}, "
+                    f"but {len(amounts)} totalling {sum(amounts, Decimal('0'))} were read."
+                )
+
+
+def _looks_like_unread_transaction(cells: list[str], columns: _ColumnMap) -> bool:
+    first = cells[0] if cells else ""
+    if LEADING_DATE_PATTERN.match(first):
+        return any(MONEY_PATTERN.search(cell) for cell in [first[10:], *cells[1:]])
+
+    debit = _cell(cells, columns.withdrawal_idx)
+    credit = _cell(cells, columns.deposit_idx)
+    balance = _cell(cells, columns.balance_idx)
+    has_one_amount = bool(MONEY_PATTERN.search(debit)) != bool(MONEY_PATTERN.search(credit))
+    return has_one_amount and bool(MONEY_PATTERN.search(balance))
+
+
+def _check_closing(rows: list[NormalizedRow], closing: Decimal | None) -> None:
+    if rows and closing is not None and rows[-1].balance != closing:
+        raise StatementCheckError(
+            f"The last transaction balance {rows[-1].balance} does not match the closing balance {closing}."
+        )
+
 
 
 def _cells(row: RawRowLike) -> list[str]:
@@ -112,11 +187,14 @@ def _derive_column_map_from_header(cells: list[str]) -> _ColumnMap | None:
         return None
 
     mapping = _ColumnMap()
+    mapping.reference_idx = -99  # only read a column the header names
     for idx, token in enumerate(lowered):
         if "date" in token and "value" not in token:
             mapping.date_idx = idx
         elif "description" in token or "narration" in token or "particular" in token:
             mapping.particulars_idx = idx
+        elif "ref" in token or "cheque" in token or "chq" in token:
+            mapping.reference_idx = idx
         elif "withdraw" in token or "debit" in token:
             mapping.withdrawal_idx = idx
         elif "deposit" in token or "credit" in token:
@@ -146,7 +224,17 @@ def _create_pending_transaction(cells: list[str], columns: _ColumnMap) -> _Pendi
             f"SBI parse error on {date}: exactly one of withdrawal/deposit should be set."
         )
 
-    return _PendingTxn(date=date, particulars=particulars, debit=debit, credit=credit, balance=balance)
+    # Without a header row there is no known reference column.
+    reference = _cell(cells, columns.reference_idx) if columns.reference_idx >= 0 else ""
+
+    return _PendingTxn(
+        date=date,
+        particulars=particulars,
+        debit=debit,
+        credit=credit,
+        balance=balance,
+        reference=" ".join(reference.split()),
+    )
 
 
 def _extract_continuation_text(cells: list[str], columns: _ColumnMap) -> str:
@@ -172,6 +260,7 @@ def _to_normalized_row(txn: _PendingTxn) -> NormalizedRow:
         debit=txn.debit,
         credit=txn.credit,
         balance=txn.balance,
+        reference=txn.reference,
     )
 
 
